@@ -45,10 +45,10 @@ variable "nodegroup_max_size" {
 }
 
 variable "nodegroup_disk_size" {
-  type = string
+  type        = number
+  description = "Disk size in GiB for worker nodes"
 }
 
 variable "nodegroup_instance_types" {
   type = list(string)
 }
-

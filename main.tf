@@ -6,38 +6,34 @@ locals {
   cluster_name = "${var.cluster_name}-${var.env_name}"
 }
 
+# ==============================================================================
 # EKS Cluster Resources
-#  * IAM Role to allow EKS service to manage other AWS services
-#  * EC2 Security Group to allow networking traffic with EKS cluster
-#  * EKS Cluster
-#
+# ==============================================================================
 
-resource "aws_iam_role" "ms-cluster" {
-  name = local.cluster_name
+resource "aws_iam_role" "ms_cluster" {
+  name = "${local.cluster_name}-cluster-role"
 
-  assume_role_policy = <<POLICY
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Service": "eks.amazonaws.com"
-      },
-      "Action": "sts:AssumeRole"
-    }
-  ]
-}
-POLICY
-}
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "eks.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+})
 
-resource "aws_iam_role_policy_attachment" "ms-cluster-AmazonEKSClusterPolicy" {
+resource "aws_iam_role_policy_attachment" "ms_cluster_AmazonEKSClusterPolicy" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
-  role       = aws_iam_role.ms-cluster.name
+  role       = aws_iam_role.ms_cluster.name
 }
 
-resource "aws_security_group" "ms-cluster" {
-  name        = local.cluster_name
+resource "aws_security_group" "ms_cluster" {
+  name        = "${local.cluster_name}-sg"
   description = "Cluster communication with worker nodes"
   vpc_id      = var.vpc_id
 
@@ -46,82 +42,76 @@ resource "aws_security_group" "ms-cluster" {
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
     self        = true
   }
 
   egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-    self        = true
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
   }
 
   tags = {
-    Name = "ms-up-running"
+    Name = "${local.cluster_name}-sg"
   }
 }
 
-resource "aws_eks_cluster" "ms-up-running" {
+resource "aws_eks_cluster" "ms_up_running" {
   name     = local.cluster_name
-  role_arn = aws_iam_role.ms-cluster.arn
+  role_arn = aws_iam_role.ms_cluster.arn
 
   vpc_config {
-    security_group_ids = [aws_security_group.ms-cluster.id]
+    security_group_ids = [aws_security_group.ms_cluster.id]
     subnet_ids         = var.cluster_subnet_ids
   }
 
   depends_on = [
-    aws_iam_role_policy_attachment.ms-cluster-AmazonEKSClusterPolicy
+    aws_iam_role_policy_attachment.ms_cluster_AmazonEKSClusterPolicy
   ]
 }
 
-
-#
+# ==============================================================================
 # EKS Worker Nodes Resources
-#  * IAM role allowing Kubernetes actions to access other AWS services
-#  * EKS Node Group to launch worker nodes
-#
+# ==============================================================================
 
-resource "aws_iam_role" "ms-node" {
-  name = "${local.cluster_name}.node"
+resource "aws_iam_role" "ms_node" {
+  name = "${local.cluster_name}-node-role"
 
-  assume_role_policy = <<POLICY
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Service": "ec2.amazonaws.com"
-      },
-      "Action": "sts:AssumeRole"
-    }
-  ]
-}
-POLICY
-}
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "ec2.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
+      }
+    ]
+  })
+})
 
-resource "aws_iam_role_policy_attachment" "ms-node-AmazonEKSWorkerNodePolicy" {
+resource "aws_iam_role_policy_attachment" "ms_node_AmazonEKSWorkerNodePolicy" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-  role       = aws_iam_role.ms-node.name
+  role       = aws_iam_role.ms_node.name
 }
 
-resource "aws_iam_role_policy_attachment" "ms-node-AmazonEKS_CNI_Policy" {
+resource "aws_iam_role_policy_attachment" "ms_node_AmazonEKS_CNI_Policy" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
-  role       = aws_iam_role.ms-node.name
+  role       = aws_iam_role.ms_node.name
 }
 
-resource "aws_iam_role_policy_attachment" "ms-node-AmazonEC2ContainerRegistryReadOnly" {
+resource "aws_iam_role_policy_attachment" "ms_node_AmazonEC2ContainerRegistryReadOnly" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
-  role       = aws_iam_role.ms-node.name
+  role       = aws_iam_role.ms_node.name
 }
 
-resource "aws_eks_node_group" "ms-node-group" {
-  cluster_name    = aws_eks_cluster.ms-up-running.name
+resource "aws_eks_node_group" "ms_node_group" {
+  cluster_name    = aws_eks_cluster.ms_up_running.name
   node_group_name = "microservices"
-  node_role_arn   = aws_iam_role.ms-node.arn
+  node_role_arn   = aws_iam_role.ms_node.arn
   subnet_ids      = var.nodegroup_subnet_ids
 
   scaling_config {
@@ -134,40 +124,40 @@ resource "aws_eks_node_group" "ms-node-group" {
   instance_types = var.nodegroup_instance_types
 
   depends_on = [
-    aws_iam_role_policy_attachment.ms-node-AmazonEKSWorkerNodePolicy,
-    aws_iam_role_policy_attachment.ms-node-AmazonEKS_CNI_Policy,
-    aws_iam_role_policy_attachment.ms-node-AmazonEC2ContainerRegistryReadOnly,
+    aws_iam_role_policy_attachment.ms_node_AmazonEKSWorkerNodePolicy,
+    aws_iam_role_policy_attachment.ms_node_AmazonEKS_CNI_Policy,
+    aws_iam_role_policy_attachment.ms_node_AmazonEC2ContainerRegistryReadOnly,
   ]
 }
 
-# Create a kubeconfig file based on the cluster that has been created
+# Modernized Kubeconfig via standard AWS CLI native token commands
 resource "local_file" "kubeconfig" {
   content  = <<KUBECONFIG
 apiVersion: v1
 clusters:
 - cluster:
-    certificate-authority-data: ${aws_eks_cluster.ms-up-running.certificate_authority.0.data}
-    server: ${aws_eks_cluster.ms-up-running.endpoint}
-  name: ${aws_eks_cluster.ms-up-running.arn}
+    certificate-authority-data: ${aws_eks_cluster.ms_up_running.certificate_authority[0].data}
+    server: ${aws_eks_cluster.ms_up_running.endpoint}
+  name: ${aws_eks_cluster.ms_up_running.arn}
 contexts:
 - context:
-    cluster: ${aws_eks_cluster.ms-up-running.arn}
-    user: ${aws_eks_cluster.ms-up-running.arn}
-  name: ${aws_eks_cluster.ms-up-running.arn}
-current-context: ${aws_eks_cluster.ms-up-running.arn}
+    cluster: ${aws_eks_cluster.ms_up_running.arn}
+    user: ${aws_eks_cluster.ms_up_running.arn}
+  name: ${aws_eks_cluster.ms_up_running.arn}
+current-context: ${aws_eks_cluster.ms_up_running.arn}
 kind: Config
 preferences: {}
 users:
-- name: ${aws_eks_cluster.ms-up-running.arn}
+- name: ${aws_eks_cluster.ms_up_running.arn}
   user:
     exec:
       apiVersion: client.authentication.k8s.io/v1
-      command: aws-iam-authenticator
+      command: aws
       args:
-        - "token"
-        - "-i"
-        - "${aws_eks_cluster.ms-up-running.name}"
-    KUBECONFIG
-  filename = "kubeconfig"
+        - "eks"
+        - "get-token"
+        - "--cluster-name"
+        - "${aws_eks_cluster.ms_up_running.name}"
+KUBECONFIG
+  filename = "${path.get}/kubeconfig"
 }
-
